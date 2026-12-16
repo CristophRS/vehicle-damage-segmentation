@@ -205,17 +205,50 @@ python -m src.train --epochs 25 --img-size 384
 
 ### Daño: DeepLabV3 reentrenado, tres clases
 
+Entrenamiento en Colab sobre GPU Tesla T4. DeepLabV3-ResNet50 con cabeza nueva,
+48.158.278 parámetros, 502 imágenes de entrenamiento y 68 de validación,
+entradas de 384 px. Parada temprana en la época 12, con el mejor punto en la
+**época 6**. Tiempo total: 25 minutos.
+
+**Pixel accuracy 0,8619 · mIoU 0,7492**
+
 | Clase | IoU | Dice | Precisión | Recall |
-|---|---|---|---|---|
-| fondo | — | — | — | — |
-| sin daño | — | — | — | — |
-| daño severo | — | — | — | — |
+|---|---:|---:|---:|---:|
+| fondo | 0,7811 | 0,8771 | 0,8906 | 0,8640 |
+| sin daño | 0,7581 | 0,8624 | 0,8011 | **0,9339** |
+| daño severo | **0,7084** | 0,8293 | 0,8485 | 0,8110 |
+
+### Qué dicen estos números
+
+**El modelo se inclina a declarar los autos sanos.** La clase `sin daño` tiene
+recall 0,9339 con precisión 0,8011: encuentra casi todo lo sano, pero marca
+como sano cosas que no lo son. `Daño severo` va al revés, precisión 0,8485 y
+recall 0,8110: cuando dice que hay daño suele acertar, pero se le escapa casi
+una quinta parte.
+
+Esa asimetría importa por el caso de uso. En un peritaje de seguros, el falso
+negativo —declarar sano un auto dañado— cuesta más que el falso positivo, que
+a lo sumo gatilla una revisión manual. Corregirlo pasa por subir el peso de la
+clase `dano_severo` en la pérdida o mover el umbral de decisión, aceptando
+perder algo de precisión a cambio de recall.
+
+**El pixel accuracy habría contado otra historia.** 0,8619 suena bien, pero el
+fondo ocupa el 56 % de los píxeles: buena parte de ese acierto es gratis. El
+IoU de la clase que importa es 0,7084, quince puntos por debajo. Es la razón de
+elegir el checkpoint por esa métrica y no por el acierto global.
+
+**La parada temprana confirmó que 12 épocas bastaban.** El mejor punto fue la
+época 6 y las seis siguientes no mejoraron, mientras el IoU de entrenamiento
+seguía subiendo hasta 0,8451 contra 0,7018 en validación: sobreajuste claro a
+partir de ahí.
+
+### Vehículo: YOLOv11-seg frente a DeepLabV3
+
+> Pendiente de ejecutar.
 
 ### Veredicto por imagen
 
-| Imagen | Carrocería (px) | Clasificada como dañada (px) | % | Veredicto | IoU contra YOLO |
-|---|---|---|---|---|---|
-| — | — | — | — | — | — |
+> Pendiente de ejecutar.
 
 ---
 
