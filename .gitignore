@@ -1,0 +1,25 @@
+# Datos y pesos: nunca al repositorio
+data/
+datasets/
+*.zip
+checkpoints/
+runs/
+*.pt
+*.pth
+!yolo11*.pt.placeholder
+
+# Secretos. La clave de Roboflow se pasa por variable de entorno.
+.env
+*.key
+secrets.json
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
