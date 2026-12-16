@@ -199,56 +199,73 @@ python -m src.train --epochs 25 --img-size 384
 
 ### Vehículo: YOLOv11-seg frente a DeepLabV3
 
-| Imagen | Instancias YOLO | Confianza | Área YOLO | Área DeepLab | IoU entre modelos | ms YOLO | ms DeepLab |
-|---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | — |
+Cinco imágenes del conjunto de validación, ambos modelos preentrenados, sin
+reentrenar. No hay etiquetas de "auto", así que se mide el acuerdo entre
+modelos, no el acierto.
 
-### Daño: DeepLabV3 reentrenado, tres clases
+| # | Instancias YOLO | Confianza | Área YOLO | Área DeepLab | IoU entre modelos | YOLO ms | DeepLab ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0 | — | 0,000 | 0,002 | 0,000 | 486,2 | 195,6 |
+| 2 | 1 | 0,760 | 0,840 | 0,849 | **0,989** | 20,7 | 9,7 |
+| 3 | 1 | 0,333 | 0,020 | 0,380 | 0,030 | 53,4 | 9,5 |
+| 4 | **2** | 0,847 | 0,483 | 0,508 | 0,915 | 30,1 | 13,3 |
+| 5 | 0 | — | 0,000 | 0,103 | 0,000 | 24,0 | 13,4 |
 
-Entrenamiento en Colab sobre GPU Tesla T4. DeepLabV3-ResNet50 con cabeza nueva,
-48.158.278 parámetros, 502 imágenes de entrenamiento y 68 de validación,
-entradas de 384 px. Parada temprana en la época 12, con el mejor punto en la
-**época 6**. Tiempo total: 25 minutos.
+**El resultado contradice en parte el argumento a priori de este repositorio.**
+La ventaja de la segmentación por instancias —poder separar dos autos— se
+materializó en 1 de 5 imágenes (la número 4, donde YOLO encontró dos vehículos
+y la semántica los habría fundido en una mancha). Pero **en 2 de 5 YOLO no
+detectó auto alguno**, mientras DeepLabV3 sí marcó carrocería.
 
-**Pixel accuracy 0,8619 · mIoU 0,7492**
+La razón es el tipo de foto: este dataset son primeros planos de paneles
+golpeados, no autos completos en una escena. Un detector de objetos necesita
+ver el objeto entero para reconocerlo; la segmentación semántica clasifica
+píxel a píxel y no depende de ese contexto.
 
-| Clase | IoU | Dice | Precisión | Recall |
-|---|---:|---:|---:|---:|
-| fondo | 0,7811 | 0,8771 | 0,8906 | 0,8640 |
-| sin daño | 0,7581 | 0,8624 | 0,8011 | **0,9339** |
-| daño severo | **0,7084** | 0,8293 | 0,8485 | 0,8110 |
+**Para este dominio concreto, la segmentación semántica es más robusta.** La
+instancia solo gana cuando hay varios vehículos y el auto se ve completo. Un
+sistema de producción usaría ambos: YOLO cuando detecta con confianza alta, y
+la semántica como respaldo.
 
-### Qué dicen estos números
+En velocidad, tras descartar la primera llamada (que incluye la carga del
+modelo), DeepLabV3 resultó **más rápido**: 9-13 ms frente a 20-53 ms de YOLO.
 
-**El modelo se inclina a declarar los autos sanos.** La clase `sin daño` tiene
-recall 0,9339 con precisión 0,8011: encuentra casi todo lo sano, pero marca
-como sano cosas que no lo son. `Daño severo` va al revés, precisión 0,8485 y
-recall 0,8110: cuando dice que hay daño suele acertar, pero se le escapa casi
-una quinta parte.
+### Veredicto por imagen, y el límite que deja al descubierto
 
-Esa asimetría importa por el caso de uso. En un peritaje de seguros, el falso
-negativo —declarar sano un auto dañado— cuesta más que el falso positivo, que
-a lo sumo gatilla una revisión manual. Corregirlo pasa por subir el peso de la
-clase `dano_severo` en la pérdida o mover el umbral de decisión, aceptando
-perder algo de precisión a cambio de recall.
+| Archivo | Carrocería (px) | Clasificada como dañada (px) | % | Veredicto | IoU contra YOLO |
+|---|---:|---:|---:|---|---:|
+| dst_car-damages-11 | 323.751 | 323.751 | **100,0** | daño severo | 0,000 |
+| dst_car-damages-123 | 67.310 | 67.310 | **100,0** | daño severo | 0,196 |
+| dst_car-damages-128 | 240.130 | 240.130 | **100,0** | daño severo | 0,001 |
+| dst_car-damages-191 | 37.670 | 37.670 | **100,0** | daño severo | 0,189 |
+| dst_car-damages-195 | 177.506 | 177.506 | **100,0** | daño severo | 0,000 |
 
-**El pixel accuracy habría contado otra historia.** 0,8619 suena bien, pero el
-fondo ocupa el 56 % de los píxeles: buena parte de ese acierto es gratis. El
-IoU de la clase que importa es 0,7084, quince puntos por debajo. Es la razón de
-elegir el checkpoint por esa métrica y no por el acierto global.
+**Las cinco dan exactamente 100 %.** El área dañada coincide píxel a píxel con
+el área de carrocería: el modelo nunca mezcla las dos clases dentro de una
+misma imagen.
 
-**La parada temprana confirmó que 12 épocas bastaban.** El mejor punto fue la
-época 6 y las seis siguientes no mejoraron, mientras el IoU de entrenamiento
-seguía subiendo hasta 0,8451 contra 0,7018 en validación: sobreajuste claro a
-partir de ahí.
+No es un fallo de entrenamiento, es la consecuencia directa del etiquetado. Si
+498 de 502 imágenes contienen solo uno de los dos valores, el modelo aprende
+exactamente eso: carrocería completa, veredicto único. **El "porcentaje"
+degenera en 0 % o 100 %: es un clasificador binario con forma de ratio.**
 
-### Vehículo: YOLOv11-seg frente a DeepLabV3
+Esto confirma de forma medida lo que la auditoría del dataset anticipaba. El
+valor del experimento está en haberlo comprobado con números en lugar de
+publicar una métrica que parecía informativa y no lo era.
 
-> Pendiente de ejecutar.
+**El control cruzado con YOLO cumplió su función.** Los acuerdos van de 0,000 a
+0,196: ambos modelos discrepan fuerte sobre dónde está el vehículo, lo que
+marca estos resultados como poco fiables en cuanto a localización. Un sistema
+que no reportara ese acuerdo daría los mismos números sin advertir nada.
 
-### Veredicto por imagen
+### Qué haría falta para cumplir el objetivo original
 
-> Pendiente de ejecutar.
+1. Un dataset donde la **zona del golpe** esté anotada por separado de la
+   carrocería, no un veredicto por vehículo.
+2. Fotos del **auto completo** y no solo del panel, para que la detección de
+   instancias funcione y el denominador tenga sentido.
+3. Una **referencia de escala** en la toma, o metadatos de distancia, para
+   convertir píxeles en superficie real.
 
 ---
 
