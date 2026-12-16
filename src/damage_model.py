@@ -72,13 +72,15 @@ class DiceLoss(nn.Module):
 class CombinedLoss(nn.Module):
     """Entropia cruzada ponderada + Dice.
 
-    El peso de clase compensa el desbalance pixel a pixel; el termino Dice
-    empuja el solapamiento. La mezcla entrena mas estable que cualquiera sola.
+    El fondo ocupa cerca del 59 % de los pixeles y las dos clases de carroceria
+    se reparten el resto, asi que ambas reciben el doble de peso. El termino
+    Dice empuja el solapamiento, que es lo que mide el IoU. La mezcla entrena
+    mas estable que cualquiera sola.
     """
 
-    def __init__(self, peso_dano: float = 4.0, alfa: float = 0.5) -> None:
+    def __init__(self, pesos_clase: tuple[float, ...] = (1.0, 2.0, 2.0), alfa: float = 0.5) -> None:
         super().__init__()
-        pesos = torch.tensor([1.0, peso_dano])
+        pesos = torch.tensor(pesos_clase)
         self.ce = nn.CrossEntropyLoss(weight=pesos)
         self.dice = DiceLoss()
         self.alfa = alfa

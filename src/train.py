@@ -44,7 +44,7 @@ def evaluar(modelo, loader, criterio, dispositivo) -> dict:
 
     resumen = medidor.resumen(CLASSES)
     resumen["loss"] = perdida_total / max(lotes, 1)
-    resumen["iou_dano"] = resumen["por_clase"]["dano"]["iou"]
+    resumen["iou_dano"] = resumen["por_clase"]["dano_severo"]["iou"]
     return resumen
 
 
@@ -73,7 +73,7 @@ def entrenar_epoca(modelo, loader, criterio, optimizador, dispositivo) -> dict:
 
     resumen = medidor.resumen(CLASSES)
     resumen["loss"] = perdida_total / max(lotes, 1)
-    resumen["iou_dano"] = resumen["por_clase"]["dano"]["iou"]
+    resumen["iou_dano"] = resumen["por_clase"]["dano_severo"]["iou"]
     return resumen
 
 
@@ -81,8 +81,8 @@ def fit(cfg: TrainConfig | None = None) -> dict:
     """Entrena y guarda el mejor checkpoint segun el IoU de la clase dano.
 
     El criterio NO es el mIoU ni el pixel accuracy: la clase que importa es
-    `dano`, y el fondo domina de tal manera que ambas metricas globales se ven
-    bien aunque el dano se prediga mal.
+    `dano_severo`, y el fondo domina de tal manera que ambas metricas globales
+    se ven bien aunque esa clase se prediga mal.
     """
     cfg = cfg or TrainConfig()
     set_seed(cfg.seed)

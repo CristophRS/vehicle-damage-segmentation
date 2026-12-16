@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader, Dataset
 from .config import (
     IMAGENET_MEAN,
     IMAGENET_STD,
+    VALOR_MASCARA_A_CLASE,
     PATHS,
     ROBOFLOW_FORMAT,
     ROBOFLOW_PROJECT,
@@ -64,12 +65,15 @@ def _pares(carpeta: Path) -> list[tuple[Path, Path]]:
 
 
 class CarDamageDataset(Dataset):
-    """Pares imagen-mascara para segmentacion semantica binaria.
+    """Pares imagen-mascara para segmentacion semantica de tres clases.
 
-    La mascara de Roboflow trae un indice por clase. Se binariza a
-    {0 = fondo, 1 = dano}: el objetivo del proyecto es cuantificar area dañada,
-    no distinguir tipos de daño, y agrupar clases escasas en una sola evita que
-    el modelo se disperse con pocas muestras por categoria.
+    Los valores crudos de la mascara (0, 3, 4) se remapean a indices
+    consecutivos (0, 1, 2) con `VALOR_MASCARA_A_CLASE`. Sin ese remapeo,
+    `CrossEntropyLoss` esperaria 5 clases y las posiciones 1 y 2 quedarian
+    siempre vacias.
+
+    No se binariza a {fondo, dano}: eso juntaria carroceria sana y carroceria
+    dañada en una sola clase y el modelo acabaria segmentando autos, no danos.
     """
 
     def __init__(self, carpeta: Path, img_size: int, aumentar: bool = False) -> None:
@@ -97,7 +101,13 @@ class CarDamageDataset(Dataset):
         arr_mask = np.asarray(mask)
         if arr_mask.ndim == 3:
             arr_mask = arr_mask[..., 0]
-        arr_mask = (arr_mask > 0).astype(np.int64)
+
+        # Remapeo de valores crudos a indices de clase consecutivos.
+        # Cualquier valor no previsto cae a fondo en lugar de romper el lote.
+        remapeada = np.zeros_like(arr_mask, dtype=np.int64)
+        for valor, clase in VALOR_MASCARA_A_CLASE.items():
+            remapeada[arr_mask == valor] = clase
+        arr_mask = remapeada
 
         if self.aumentar and np.random.rand() < 0.5:
             # Solo reflejo horizontal: un auto reflejado sigue siendo un auto
@@ -139,16 +149,19 @@ def build_loaders(cfg: TrainConfig, raiz: Path | None = None) -> tuple[DataLoade
     )
 
 
-def proporcion_dano(ds: CarDamageDataset, muestras: int = 60) -> float:
-    """Fraccion media de pixeles marcados como dano.
+def proporcion_por_clase(ds: CarDamageDataset, muestras: int = 80) -> dict[str, float]:
+    """Fraccion de pixeles de cada clase, para dimensionar el desbalance.
 
-    Sirve para justificar la eleccion de la perdida: si el dano ocupa un
-    porcentaje muy bajo del cuadro, la entropia cruzada sola tiende a predecir
-    fondo en todas partes y conviene combinarla con Dice.
+    Es lo que justifica ponderar la entropia cruzada y anadir el termino Dice:
+    sin eso, la clase mayoritaria domina el gradiente.
     """
-    total, dano = 0, 0
+    from .config import CLASSES
+
+    total = 0
+    conteo = {i: 0 for i in range(len(CLASSES))}
     for i in range(min(muestras, len(ds))):
         _, m = ds[i]
         total += m.numel()
-        dano += int(m.sum())
-    return dano / max(total, 1)
+        for c in conteo:
+            conteo[c] += int((m == c).sum())
+    return {CLASSES[c]: conteo[c] / max(total, 1) for c in conteo}

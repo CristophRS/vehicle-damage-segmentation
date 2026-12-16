@@ -10,10 +10,27 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Clases del dataset de segmentacion semantica de danos.
-# El indice 0 es siempre el fondo: ni carroceria ni dano.
-CLASSES = ["fondo", "dano"]
+# Clases del dataset, verificadas contra las mascaras reales.
+#
+# ATENCION: el archivo _classes.csv que acompana al dataset declara los valores
+# 0=background, 1=No Damage, 2=Severe Damage. Las mascaras exportadas NO usan
+# esos valores: usan 0, 3 y 4. Se comprobo sobre las 598 mascaras de los tres
+# splits. El mapeo correcto, confirmado tambien de forma visual, es el de abajo.
+#
+# Ademas, cada imagen contiene el valor 3 o el 4, casi nunca ambos (en train,
+# 129 + 369 = 498 de 502 imagenes): la anotacion cubre TODA la carroceria y el
+# valor codifica el veredicto de ese vehiculo, no la zona golpeada.
+VALOR_MASCARA_A_CLASE = {
+    0: 0,  # fondo
+    3: 1,  # carroceria sin dano   (declarado "No Damage")
+    4: 2,  # carroceria con dano   (declarado "Severe Damage")
+}
+
+CLASSES = ["fondo", "sin_dano", "dano_severo"]
 NUM_CLASSES = len(CLASSES)
+
+# Indice de la clase que interesa seguir durante el entrenamiento.
+CLASE_DANO = 2
 
 # Identificador de la clase "car" en COCO, con la que YOLO y DeepLabV3 fueron
 # preentrenados. DeepLabV3 usa Pascal VOC, donde el auto es la clase 7.
